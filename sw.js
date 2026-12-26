@@ -1,6 +1,6 @@
 // Ride des tables : garde le jeu en cache pour qu'il marche sans réseau.
-const CACHE = 'ride-v2';
-const FILES = ['./', './index.html', './base.js', './stockage.js', './decors.js', './rider.js', './jeu.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'ride-v3';
+const FILES = ['./', './index.html', './base.js', './stockage.js', './son.js', './decors.js', './rider.js', './jeu.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
