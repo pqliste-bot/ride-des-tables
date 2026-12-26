@@ -3,18 +3,42 @@
 const SON=(()=>{
   const AC=window.AudioContext||window.webkitAudioContext;
   let c=null,sortie,bruit,roue=null,pluie=null,muet=store.get('ride-son')==='0';
+  /* iPhone : le mode silencieux coupe Web Audio, sauf si la page se déclare en « lecture ».
+     audioSession le demande sur les iOS récents ; la piste muette en boucle l'obtient sur les autres. */
+  const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let piste=null,demande=0,vuT=-1,vuA=0;
+  function session(actif){
+    try{if(navigator.audioSession)navigator.audioSession.type=actif?'playback':'auto'}catch(e){}
+    if(!IOS)return;
+    if(actif){
+      if(!piste){
+        const n=8000,o=new Uint8Array(44+n).fill(128),v=new DataView(o.buffer),t=(p,x)=>[...x].forEach((l,i)=>o[p+i]=l.charCodeAt(0));
+        t(0,'RIFF');v.setUint32(4,36+n,true);t(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);t(36,'data');v.setUint32(40,n,true);
+        let b='';o.forEach(x=>b+=String.fromCharCode(x));
+        piste=document.createElement('audio');piste.setAttribute('playsinline','');piste.setAttribute('x-webkit-airplay','deny');piste.preload='auto';piste.loop=true;piste.src='data:audio/wav;base64,'+btoa(b);
+      }
+      if(piste.paused)piste.play().catch(()=>{});
+    }else if(piste)piste.pause();
+  }
+  // à appeler dans un vrai geste (fin de toucher, clic, touche) : iOS refuse le son autrement
   function ouvrir(){
     if(!AC||muet)return;
-    if(!c){
-      try{c=new AC()}catch(e){return}
-      const comp=c.createDynamicsCompressor();sortie=c.createGain();sortie.gain.value=.55;sortie.connect(comp);comp.connect(c.destination);
+    session(true);
+    const la=performance.now();
+    // après un appel ou une mise en veille, iOS peut laisser un contexte « running » dont l'horloge est figée : on repart à neuf
+    if(c&&c.state==='running'&&la-vuA>400){if(vuT>=0&&c.currentTime===vuT){c.close().catch(()=>{});c=null}vuA=la;vuT=c?c.currentTime:-1}
+    if(!c||c.state==='closed'){
+      try{c=new AC()}catch(e){c=null;return}
+      vuT=-1;
+      const comp=c.createDynamicsCompressor();sortie=c.createGain();sortie.gain.value=.8;sortie.connect(comp);comp.connect(c.destination);
       bruit=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const d=bruit.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
       roue=boucle('bandpass',420,.8);pluie=boucle('highpass',2600,.3);
     }
-    if(c.state!=='running')c.resume().catch(()=>{});
+    if(c.state!=='running'){demande=la;c.resume().catch(()=>{})}
   }
   function boucle(type,f,q){const s=c.createBufferSource(),fi=c.createBiquadFilter(),g=c.createGain();s.buffer=bruit;s.loop=true;fi.type=type;fi.frequency.value=f;fi.Q.value=q;g.gain.value=0;s.connect(fi);fi.connect(g);g.connect(sortie);s.start();return {fi,g}}
-  const pret=()=>c&&!muet&&c.state==='running';
+  // les sons demandés pendant que le contexte démarre partent dès qu'il est prêt
+  const pret=()=>c&&!muet&&(c.state==='running'||performance.now()-demande<1000);
   function enveloppe(t,v,att,d){const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+d);g.connect(sortie);return g}
   // note : fréquence f, vers f2, dans `quand` secondes
   function note(f,d,o={}){if(!pret())return;const {type='triangle',v=.22,quand=0,f2=0,att=.006}=o,t=c.currentTime+quand,s=c.createOscillator();s.type=type;s.frequency.setValueAtTime(f,t);if(f2)s.frequency.exponentialRampToValueAtTime(f2,t+d);s.connect(enveloppe(t,v,att,d));s.start(t);s.stop(t+d+.02)}
@@ -45,12 +69,12 @@ const SON=(()=>{
   };
   const api={
     get muet(){return muet},
-    couper(m){muet=m;store.set('ride-son',m?'0':'1');if(m){if(c)c.suspend().catch(()=>{})}else ouvrir()},
+    couper(m){muet=m;store.set('ride-son',m?'0':'1');if(m){session(false);if(c)c.suspend().catch(()=>{})}else{ouvrir();if(pret())J.tenue()}},
     // bruits continus, réglés à chaque image : vitesse, au sol ou en l'air, force de la pluie
     ambiance(vit,sol,averse){if(!pret())return;const t=c.currentTime,k=Math.min(1,Math.abs(vit)/420);roue.g.gain.setTargetAtTime(sol?k*.3:0,t,.04);roue.fi.frequency.setTargetAtTime(260+k*620,t,.06);pluie.g.gain.setTargetAtTime(averse*.13,t,.3)},
   };
   for(const n in J)api[n]=(...a)=>{if(pret())J[n](...a)};
-  ['pointerdown','touchend','click','keydown'].forEach(e=>addEventListener(e,ouvrir,{passive:true,capture:true}));
-  document.addEventListener('visibilitychange',()=>{if(!c)return;if(document.hidden)c.suspend().catch(()=>{});else if(!muet)c.resume().catch(()=>{})});
+  ['touchend','click','keydown'].forEach(e=>addEventListener(e,ouvrir,{passive:true,capture:true}));
+  document.addEventListener('visibilitychange',()=>{if(!c)return;if(document.hidden){if(piste)piste.pause();c.suspend().catch(()=>{})}else if(!muet){vuT=-1;c.resume().catch(()=>{})}});
   return api;
 })();

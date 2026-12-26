@@ -6,7 +6,7 @@ Jeu web pour réviser les tables de multiplication. HTML, CSS et JavaScript simp
 - `index.html` : structure des écrans, styles, scène SVG.
 - `base.js` : petits outils partagés.
 - `stockage.js` : sauvegarde dans le navigateur (`localStorage`, clé `ride-v2`) et mode hors ligne.
-- `son.js` : sons fabriqués avec Web Audio, sans fichier ; réglage gardé sous la clé `ride-son`.
+- `son.js` : sons fabriqués avec Web Audio, sans fichier ; réglage gardé sous la clé `ride-son`. Sur iPhone, le son démarre seulement dans un geste (`touchend`, `click`) et une session « lecture » le garde audible en mode silencieux.
 - `decors.js` : zones de paysage (`ZONES`, `RELIEFS`) et décors à collectionner (`WEIRD`).
 - `rider.js` : personnage articulé, accessoires (`ACCESSOIRES`), figures (`FIGURES`).
 - `jeu.js` : caméra, météo, effets, écrans, questions.
